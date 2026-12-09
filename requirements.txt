@@ -1,0 +1,10 @@
+# Optional encrypted backup / restore capability. Core local app has no Python dependencies.
+cryptography>=44
+# Optional resident QR card printing (free, local)
+qrcode[pil]>=8.0
+
+# Local camera image validation and enhancement
+Pillow>=11.3,<13
+# Downloadable reports (free, local)
+reportlab>=4.2,<5
+XlsxWriter>=3.2,<4

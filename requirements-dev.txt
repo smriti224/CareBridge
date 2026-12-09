@@ -1,0 +1,5 @@
+-r requirements.txt
+# Only for running the automated tests and browser harnesses
+openpyxl>=3.1
+pypdf>=5
+playwright>=1.50

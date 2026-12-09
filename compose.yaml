@@ -1,0 +1,24 @@
+services:
+  app:
+    build: .
+    env_file: .env
+    volumes:
+      - carebridge_data:/app/data
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+  proxy:
+    image: caddy:2
+    environment:
+      CAREBRIDGE_DOMAIN: ${CAREBRIDGE_DOMAIN:?Set CAREBRIDGE_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+volumes:
+  carebridge_data:
+  caddy_data:
+  caddy_config:
