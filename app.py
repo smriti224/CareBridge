@@ -137,19 +137,8 @@ def scan(b):
   return ls.scan_images(b,ocr_path(),extract)
  text=field(b,'text',12000); result=extract(ls.parse_text(text)); result['text']=text; result['conflicts']=result.get('field_conflicts',{}); return result
 def chat(c,q):
- q=norm(q); current=dose_rows(c,'d.day=?',(today(),)); names=rows(c,'SELECT * FROM residents'); matched=next((r for r in names if norm(r['name']) in q or norm(r['room']) in q or (len(r['name'].split()[0])>3 and re.search(r'\b'+re.escape(norm(r['name'].split()[0]))+r'\b',q))),None)
- if any(w in q for w in ['should i give','dose recommendation','can i give','change dose','side effect','diagnos','treatment','safe to','what medicine','interaction','allergy']): return 'I cannot provide clinical advice or determine medication safety. Ask the doctor or pharmacist; use the Safety checker for its limited documented rules.'
- if any(w in q for w in ['stock','restock','run out','inventory']):
-  f=[x for x in forecasts(c) if x['days'] is not None and x['days']<=7]; return '\n'.join(f"{x['medicine']} {x['strength']}: {x['usable']} usable units, {x['days']} full days projected." for x in f) or 'No active prescription has a projected shortage within seven days.'
- if 'expir' in q: return '\n'.join(f"{x['medicine']} · {x['batch']} · {x['expiry']}" for x in rows(c,'SELECT * FROM stock WHERE expiry<=? AND quantity>0 ORDER BY expiry',((ind.local_date()+timedelta(days=30)).isoformat(),))) or 'No recorded batch with stock expires within 30 days.'
- if 'risk' in q or 'summary' in q or 'adherence' in q or 'weekly' in q:
-  s=summaries(c); return '\n'.join(x['narrative'] if 'summary' in q or matched else f"{x['name']}: {x['level']} ({x['score']}% documented gap rate)." for x in s if not matched or x['id']==matched['id'])
- if matched: current=[d for d in current if d['resident_id']==matched['id']]
- if 'missed' in q: current=[d for d in current if d['status']=='Missed' or overdue(d)]
- elif 'overdue' in q: current=[d for d in current if overdue(d)]
- elif 'pending' in q or 'due' in q or 'next' in q: current=[d for d in current if d['status']=='Pending']
- elif not matched and not any(w in q for w in ['today','schedule','round','medicine','dose']): return 'I can look up today’s schedule, overdue or missed doses, stock forecasts, expiry dates and weekly resident summaries. Try “What is Lakshmi’s schedule today?” or “Which medicines need restocking?”'
- return '\n'.join(f"{d['at']} · {d['resident']} · {d['medicine']} {d['strength']} · {'Overdue' if overdue(d) else d['status']}" for d in current) or 'No matching dose records today.'
+ from multilingual_chat import answer
+ return answer(c,q)['answer']
 def a_allergy_known(c,rid):
  return one(c,'SELECT allergy_status FROM residents WHERE id=?',(rid,))['allergy_status']!='Unknown'
 def mutate(c,user,path,b):
@@ -193,7 +182,9 @@ def mutate(c,user,path,b):
   c.execute('UPDATE doses SET status=?,staff=?,recorded=?,note=? WHERE id=?',(status,actor,now(),note,did)); audit(c,actor,'Dose '+status,f"#{did} {d['medicine']} {note}"); return {'message':'Dose recorded'+(' and stock updated' if status=='Given' else '')}
  if path=='/scan':
   allowed('admin','caregiver'); result=scan(b); result['candidates']=dc.advanced_suggestions(c,result); return result
- if path=='/chat': return {'answer':chat(c,field(b,'question',500))}
+ if path=='/chat':
+  from multilingual_chat import answer
+  return answer(c,field(b,'question',500),field(b,'language',10,True) or 'en',b.get('bilingual') is True)
  if path=='/password':
   old=field(b,'old',128); new=field(b,'new',128); require(len(new)>=(14 if ops.pilot(c) else 10) and new!=old,'Choose a different password (14+ characters in pilot).'); r=one(c,'SELECT * FROM users WHERE username=?',(user['username'],)); require(hmac.compare_digest(pw_hash(old,r['salt']),r['password']),'Current password is incorrect.'); salt=secrets.token_hex(16); c.execute('UPDATE users SET salt=?,password=?,must_change=0 WHERE id=?',(salt,pw_hash(new,salt),r['id'])); ops.invalidate(user['username']); audit(c,actor,'Password changed',user['username']); return {'message':'Password updated'}
  raise ValueError('Unknown operation')
@@ -327,6 +318,22 @@ class Handler(BaseHTTPRequestHandler):
   path=urlparse(self.path).path
   try:
    require(self.headers.get('Content-Type','').split(';')[0]=='application/json','Expected JSON'); n=int(self.headers.get('Content-Length',0)); require(0<n<=9_000_000,'Request too large or empty'); b=json.loads(self.rfile.read(n)); require(isinstance(b,dict),'Invalid request'); origin=self.headers.get('Origin'); require(not origin or urlparse(origin).netloc==self.headers.get('Host'),'Cross-origin request rejected')
+   if path=='/api/chat-ai':
+    import local_ai
+    with LOCK,conn() as c:
+     s=self.session()
+     if not s: return self.send({'error':'Sign in first'},401)
+     if not hmac.compare_digest(self.headers.get('X-CSRF-Token',''),s['csrf']): return self.send({'error':'Invalid security token'},403)
+     if s['user']['role'] not in ('admin','doctor','caregiver'): return self.send({'error':'Staff access required'},403)
+     account=one(c,'SELECT enabled,must_change FROM users WHERE username=?',(s['user']['username'],))
+     if not account or not account['enabled'] or account['must_change']: return self.send({'error':'Staff access required'},403)
+     if ops.pilot(c): return self.send({'error':'Generative AI is limited to fictional demo workspaces; use Standard mode'},403)
+     catchup(c); prepared=local_ai.prepare(c,b)
+    # Never hold the shared database lock while waiting for local inference.
+    result=local_ai.generate(prepared)
+    with LOCK,conn() as c:
+     if self.session() is not s or ops.pilot(c): return self.send({'error':'Access revoked during AI request'},403)
+     return self.send(result)
    if path=='/api/scan':
     with LOCK,conn() as c:
      s=self.session()

@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr t
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --system --uid 10001 --create-home carebridge && mkdir -p /app/data && chown carebridge /app/data
-COPY app.py family_reports.py label_scan.py operations.py drug_catalog.py community.py india.py drug_jobs.py sync_drugs.py restore_backup.py ./
+COPY app.py local_ai.py multilingual_chat.py chat_languages.json family_reports.py label_scan.py operations.py drug_catalog.py community.py india.py drug_jobs.py sync_drugs.py restore_backup.py ./
 COPY static ./static
 USER carebridge
 ENV CAREBRIDGE_BIND=0.0.0.0 CAREBRIDGE_PORT=8000 CAREBRIDGE_MODE=pilot CAREBRIDGE_DB=/app/data/pilot.db CAREBRIDGE_SECURE_COOKIE=1 TZ=Asia/Kolkata PYTHONUNBUFFERED=1

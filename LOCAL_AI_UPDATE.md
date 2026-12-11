@@ -1,0 +1,27 @@
+# CareBridge 9.6 — Optional local Generative AI
+
+## Installation (Windows; compatible with 9.4 or 9.5)
+1. Stop the CareBridge server (Ctrl+C). Back up the project folder and database.
+2. Extract the contents of the patch into the existing folder containing `app.py`, replacing existing files. This is a cumulative update containing the 9.5 multilingual chatbot as well.
+3. Ollama must be running on the same computer as CareBridge. In a new PowerShell window run `ollama list` and check that `gemma3:4b` is installed. If missing, run `ollama pull gemma3:4b` (one-time download). If Ollama is not running, open Ollama from the Start menu or run `ollama serve` in a separate terminal. If the port is already in use, check whether the existing Ollama service is running.
+4. Launch `start.bat` or `start_phone_demo.bat` as before. No new Python dependencies and no need to rerun setup scripts. Refresh browser (Ctrl+F5).
+5. Sign in as caregiver, doctor or admin in the fictional demonstration workspace. Open Care assistant. Choose Generative AI · Gemma 3 4B from Assistant mode. Choose Facility overview / shift handover or select a resident. Ask a question. Expand Database source records to compare against the generated response.
+6. Standard · multilingual is still the default and runs without Ollama. No Ollama installation needed on phones. Do not expose Ollama's port 11434 to the network. Docker/containerized deployments do not reach a host Ollama via container loopback; use the native Windows launchers for this patch.
+
+## Examples
+Facility context: “Summarize the shift handover”, “Which medicines need restocking?”, “Which batches are expiring?”
+Resident context (select Lakshmi Rao): “Summarize this resident’s medication history for the last seven days”, “What is the recorded medication schedule today?”, then “How many doses were missed?”
+Kannada: “ಇಂದಿನ ಔಷಧಿ ವೇಳಾಪಟ್ಟಿ ಏನು?”; Hindi: “आज की दवा का समय क्या है?”
+Language is inferred using existing script detection / selected UI language, and bilingual mode requests a second English answer. Generative output and translations may be inaccurate; native-speaker testing is necessary.
+
+## Implementation
+- Python standard-library HTTP client calls the fixed loopback Ollama endpoint at 127.0.0.1:11434 (`/api/tags`, `/api/chat`) using the exact installed model `gemma3:4b`; no redirects, proxies, model downloads, cloud services or browser-direct AI API requests.
+- Retrieval-augmented generation (structured SQL retrieval, not embeddings/vector search): server-defined queries select a facility aggregate or the explicitly selected resident. The model receives a bounded snapshot (today's schedule, seven-day medication counts and documented gap indicators, or aggregate operational counts, low-stock forecasts and expiry records). No raw care notes, clinical documents, credentials, other residents' records in resident scope, or unrestricted SQL access. Larger lists are truncated and marked. Source snapshots are displayed separately.
+- The previous user question in the same scope is supplied for a limited follow-up. No generated history is stored in the database; clearing/changing mode or scope resets visible conversation. No persistent chat memory. The host's Ollama configuration may have its own logging behaviour.
+- The standard nine-language chatbot remains available. If Ollama is unavailable, busy, missing its model or returns an empty/error response, the system returns a scoped standard lookup when supported, otherwise the database snapshot. No cloud fallback.
+- One inference at a time, 4096-token context, capped output, low temperature, 1-minute idle keep-alive; the shared application database lock is released before inference. The underlying HTTP timeout is 60 seconds for generation (socket timeout, not a guaranteed wall-clock deadline).
+- Staff-only endpoint with session and CSRF verification, password and workspace checks, session recheck after inference, no model-controlled writes or tools. Known medical-advice keywords are intercepted, and model instructions restrict output to operational records. These are partial safeguards, not guarantees against hallucinations or prompt injection. The feature is blocked in supervised pilot mode and intended ONLY for fictional demo data. Do not enter real patient details in demo mode or in chatbot questions. Never use generated output to decide medication administration or treatment. Verify against original records and clinician instructions.
+- Scope of the AI is intentionally limited; no free-text clinical note summarization, diagnosis, prescription edits, document RAG, or persistent conversation storage. New mode/scope labels and source snapshots are in English.
+
+## Verification
+Existing 72 backend tests plus 5 new tests covering simulated Ollama HTTP integration, fixed model and retrieval, resident scope, prior question, bilingual prompt, failure and busy fallback, auth/family/pilot restrictions, clinical keyword interception, and concurrent standard lookup while generation runs. Browser smoke tests cover existing multilingual behavior and the new mobile AI mode, sources, follow-up, scope reset and fallback. Actual model response quality, latency and Windows/physical-phone behavior require testing on the user's computer; the environment used for these tests has no Ollama installation or local model. This is not a clinically validated medical product.
