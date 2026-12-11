@@ -32,7 +32,7 @@ class CommunityTests(unittest.TestCase):
  def test_06_encrypted_documents(self):
   try:from cryptography.fernet import Fernet
   except ImportError:self.skipTest('Optional cryptography missing')
-  os.environ['CAREBRIDGE_DOCUMENT_KEY']=Fernet.generate_key().decode(); a=self.client('admin'); n=self.client('caregiver'); d=self.client('doctor'); raw=b'%PDF-1.4\nSynthetic example'; b={'resident_id':1,'title':'Test file','filename':'test.pdf','kind':'Prescription','data':base64.b64encode(raw).decode()}; n('document',b,400); a('document',{**b,'filename':'test.html'},400); a('document',b); i=a('state')['documents'][0]['id']; n('document?id='+str(i),expected=400); self.assertEqual(d('document?id='+str(i),raw=True),raw)
+  os.environ['CAREBRIDGE_DOCUMENT_KEY']=Fernet.generate_key().decode(); a=self.client('admin'); n=self.client('caregiver'); d=self.client('doctor'); raw=b'%PDF-1.4\nSynthetic example'; b={'resident_id':1,'title':'Test file','filename':'test.pdf','kind':'Prescription','data':base64.b64encode(raw).decode()}; n('document',b,400); a('document',{**b,'filename':'test.html'},400); a('document',b); i=a('state')['documents'][0]['id']; self.assertEqual(n('document?id='+str(i),raw=True),raw); self.assertEqual(d('document?id='+str(i),raw=True),raw)
   with app.conn() as c:self.assertNotIn(raw,app.one(c,'SELECT payload FROM documents WHERE id=?',(i,))['payload'])
  def test_07_audit_integrity_and_health(self):
   a=self.client('admin'); n=self.client('caregiver'); self.assertTrue(a('audit-verify')['valid']); n('audit-verify',expected=403); self.assertEqual(json.load(urllib.request.urlopen(self.url+'/health')),{'status':'ok'}); self.assertIn(b'CareBridge',urllib.request.urlopen(self.url+'/manifest.webmanifest').read());

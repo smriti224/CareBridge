@@ -106,6 +106,8 @@ def extract_fields(text,catalog):
     values={k:set() for k in FIELDS}; name_evidence=[]; strength_evidence=[]; fuzzy_evidence=[]
     for line in text.splitlines():
         names=[m for m in catalog if re.search(r'\b'+re.escape(m)+r'\b',line,re.I)]
+        if re.search(r'\bacetaminophen\b',line,re.I) and 'Paracetamol' in catalog:
+            names=[m for m in names if m.casefold()!='acetaminophen']+(['Paracetamol'] if 'Paracetamol' not in names else [])
         strengths=[f'{m[1]} {m[2].lower()}' for m in STRENGTH.finditer(line) if float(m[1])>0 and (m[2].lower() not in ('g','iu') or m[2] in ('g','IU'))]
         # Prioritize the product name/strength line over mentions in warnings.
         label=bool(re.search(r'tablets?|capsules?|composition|contains|\bIP\b|\bBP\b',line,re.I) or strengths)

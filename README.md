@@ -1,3 +1,15 @@
+# CareBridge 9.7.2 — Caregiver read-only clinical access
+
+See [CAREGIVER_READONLY_UPDATE.md](CAREGIVER_READONLY_UPDATE.md). Caregivers can view prescription instructions, download existing clinical documents and opt into resident-specific PDF retrieval in the demo assistant; clinical writes remain restricted. No new pages or mandatory dependencies.
+
+# CareBridge 9.7 — Compact workspace and reliability update
+
+Start here: [COMPACT_UPGRADE.md](COMPACT_UPGRADE.md). The cumulative update preserves the multilingual and optional Ollama assistant from 9.6, keeps everyday navigation compact, adds bounded optional PDF retrieval, conservative numeric response checks, catalogue synonym matching, expiry-aware restock planning and improved in-browser notification handling. No new mandatory dependencies. Use fictional demonstration data only.
+
+# CareBridge 9.3 — Compact scanner review
+
+After OCR, the app automatically navigates to Verify & save. Raw OCR transcripts and manual text entry are collapsed by default; the transcripts remain available below the form. Conflicts stay visible, quality notes are summarized with a direct link to details, and verification is unchanged. No new Python packages or database migration. For an existing 9.2 installation, replace only `static/app.js`, `static/camera.js` and `static/style.css` after stopping the server. Preserve your `.venv` and `data` folders. Fresh advanced-scanner installs should use 64-bit Python 3.10–3.12.
+
 # CareBridge 9.0 — India Family & Daily Care Edition
 
 **Quick start (Windows, fictional demo):** extract the archive, double-click `setup.bat` to create a virtual environment and install dependencies, then `start.bat`. Open http://127.0.0.1:8000. Use admin / Demo@123. Install Tesseract if diagnostics report it missing. For a trusted private Wi-Fi demo only, `start_phone_demo.bat` creates a separate fictional database, shows possible connection URLs and creates connection QR images. Never expose HTTP or demo credentials to the internet. All three scripts require Python 3.10+ already installed. See [PERFORMANCE_GUIDE.md](PERFORMANCE_GUIDE.md) for upgrade, design, benchmarks and remaining limitations.
@@ -163,3 +175,6 @@ Starter safety rule source references are preserved from the original project (D
 ## CareBridge 9.2 scanner update
 
 See [ADVANCED_SCANNER.md](ADVANCED_SCANNER.md) and run `setup_advanced_scanner.bat` for optional local OpenCV, neural PP-OCR and ZXing packages. Existing installations can use the database-free patch.
+
+## 9.4 caregiver preferences
+See [Resident preferences guide](RESIDENT_PREFERENCES.md) for the new editor and update steps.

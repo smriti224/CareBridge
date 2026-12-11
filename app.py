@@ -102,7 +102,19 @@ def forecasts(c):
      if b['expiry']<dt: wasted+=b['quantity']; b['quantity']=0; continue
      take=min(need,b['quantity']); b['quantity']-=take; need-=take
     if need: days=day; break
-  result.append({'medicine':m,'strength':s,'form':form,'usable':usable,'rate':rate,'days':days,'wasted':wasted,'restock':max(0,14*rate-usable) if days is not None and days<=7 else 0})
+  # Project uncovered units for the next 14 days, including expiry losses.
+  # This is a planning estimate, not a purchase order or clinical instruction.
+  shortage=0
+  if rate and days is not None and days<=7:
+   planning=[dict(x) for x in batches]
+   for offset in range(14):
+    dt=(ind.local_date()+timedelta(days=offset)).isoformat(); need=rate
+    for b in planning:
+     if b['expiry']<dt: b['quantity']=0; continue
+     take=min(need,b['quantity']); b['quantity']-=take; need-=take
+     if not need: break
+    shortage+=need
+  result.append({'medicine':m,'strength':s,'form':form,'usable':usable,'rate':rate,'days':days,'wasted':wasted,'restock':shortage})
  return result
 def summaries(c,days=7):
  start=(ind.local_date()-timedelta(days=days-1)).isoformat(); end=today(); cutoff=ind.local_now().strftime('%Y-%m-%dT%H:%M'); out=[]; counts_by={}
@@ -256,6 +268,8 @@ class Handler(BaseHTTPRequestHandler):
       return self.send(co.chain_verify(c))
      i=int(parse_qs(urlparse(self.path).query).get('id',['0'])[0])
      if path=='/api/resident-qr': return self.send(co.qr(c,i),ctype='image/png')
+     account=one(c,'SELECT enabled,must_change,role FROM users WHERE username=?',(s['user']['username'],))
+     if not account or not account['enabled'] or account['must_change'] or account['role']!=s['user']['role'] or account['role'] not in ('admin','doctor','caregiver'): return self.send({'error':'Document access not allowed'},403)
      raw,filename=co.download(c,s['user'],i); c.commit(); return self.send(raw,ctype='application/octet-stream',headers={'Content-Disposition':'attachment; filename=\"'+filename.replace('\"','')+'\"'})
    except Exception as e: return self.send({'error':'Unable to retrieve document or reference; check permissions and configuration'},400)
   if path=='/api/barcode-match':
@@ -325,14 +339,18 @@ class Handler(BaseHTTPRequestHandler):
      if not s: return self.send({'error':'Sign in first'},401)
      if not hmac.compare_digest(self.headers.get('X-CSRF-Token',''),s['csrf']): return self.send({'error':'Invalid security token'},403)
      if s['user']['role'] not in ('admin','doctor','caregiver'): return self.send({'error':'Staff access required'},403)
-     account=one(c,'SELECT enabled,must_change FROM users WHERE username=?',(s['user']['username'],))
-     if not account or not account['enabled'] or account['must_change']: return self.send({'error':'Staff access required'},403)
+     account=one(c,'SELECT enabled,must_change,role FROM users WHERE username=?',(s['user']['username'],))
+     if not account or not account['enabled'] or account['must_change'] or account['role']!=s['user']['role']: return self.send({'error':'Staff access required'},403)
      if ops.pilot(c): return self.send({'error':'Generative AI is limited to fictional demo workspaces; use Standard mode'},403)
-     catchup(c); prepared=local_ai.prepare(c,b)
+     catchup(c); prepared=local_ai.prepare(c,b,s['user']['role'])
     # Never hold the shared database lock while waiting for local inference.
     result=local_ai.generate(prepared)
     with LOCK,conn() as c:
-     if self.session() is not s or ops.pilot(c): return self.send({'error':'Access revoked during AI request'},403)
+     account=one(c,'SELECT enabled,must_change,role FROM users WHERE username=?',(s['user']['username'],))
+     if self.session() is not s or ops.pilot(c) or not account or not account['enabled'] or account['must_change'] or account['role']!=s['user']['role']: return self.send({'error':'Access revoked during AI request'},403)
+     # If a document was removed during inference, discard the in-flight answer.
+     if any(not one(c,"SELECT id FROM documents WHERE id=? AND deleted_at=''",(d['id'],)) for d in prepared.get('documents',[])):
+      return self.send({'error':'A source document was deleted during this request. Please ask again.'},409)
      return self.send(result)
    if path=='/api/scan':
     with LOCK,conn() as c:

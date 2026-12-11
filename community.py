@@ -29,6 +29,8 @@ def chain_verify(c):
  return {'valid':True,'checked':count,'head':prev}
 def migrate(c):
  c.executescript(SCHEMA)
+ if 'deleted_at' not in {r[1] for r in c.execute("PRAGMA table_info(documents)")}:
+  c.execute("ALTER TABLE documents ADD COLUMN deleted_at TEXT NOT NULL DEFAULT ''")
  for col in ('emergency_name','emergency_phone','emergency_notes'):
   if col not in {r[1] for r in c.execute('PRAGMA table_info(residents)')}: c.execute(f"ALTER TABLE residents ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
  # Baseline stock quantities, including older installations; no invented history.
@@ -42,7 +44,7 @@ def after_stock(c,before,actor,event,note):
   if r['id'] not in before or old!=r['quantity']:
    c.execute('INSERT INTO stock_ledger(stock_id,at,actor,event,before_qty,after_qty,note) VALUES(?,?,?,?,?,?,?)',(r['id'],a.now(),actor,event,old,r['quantity'],note))
 def extras(c,user):
- return {'care_notes':a.rows(c,'SELECT n.*,r.name resident FROM care_notes n JOIN residents r ON r.id=n.resident_id ORDER BY n.observed DESC,n.id DESC LIMIT 500'), 'observations':a.rows(c,'SELECT n.*,r.name resident FROM observations n JOIN residents r ON r.id=n.resident_id ORDER BY n.observed DESC,n.id DESC LIMIT 1000'), 'handovers':a.rows(c,'SELECT * FROM handovers ORDER BY id DESC LIMIT 100'), 'reconciliations':a.rows(c,'SELECT n.*,r.name resident FROM reconciliation n JOIN residents r ON r.id=n.resident_id ORDER BY n.id DESC LIMIT 200'), 'stock_ledger':a.rows(c,'SELECT l.*,s.medicine,s.strength,s.batch FROM stock_ledger l JOIN stock s ON s.id=l.stock_id ORDER BY l.id DESC LIMIT 1000'), 'documents':a.rows(c,'SELECT d.id,d.resident_id,d.title,d.kind,d.filename,d.actor,d.created,r.name resident FROM documents d JOIN residents r ON r.id=d.resident_id ORDER BY d.id DESC LIMIT 500'), 'appointments':a.rows(c,'SELECT n.*,r.name resident FROM appointments n JOIN residents r ON r.id=n.resident_id ORDER BY n.scheduled DESC LIMIT 500'), 'document_configured':bool(os.getenv('CAREBRIDGE_DOCUMENT_KEY')), 'audit_chain':chain_verify(c) if user['role'] in ('admin','doctor') else None}
+ return {'care_notes':a.rows(c,'SELECT n.*,r.name resident FROM care_notes n JOIN residents r ON r.id=n.resident_id ORDER BY n.observed DESC,n.id DESC LIMIT 500'), 'observations':a.rows(c,'SELECT n.*,r.name resident FROM observations n JOIN residents r ON r.id=n.resident_id ORDER BY n.observed DESC,n.id DESC LIMIT 1000'), 'handovers':a.rows(c,'SELECT * FROM handovers ORDER BY id DESC LIMIT 100'), 'reconciliations':a.rows(c,'SELECT n.*,r.name resident FROM reconciliation n JOIN residents r ON r.id=n.resident_id ORDER BY n.id DESC LIMIT 200'), 'stock_ledger':a.rows(c,'SELECT l.*,s.medicine,s.strength,s.batch FROM stock_ledger l JOIN stock s ON s.id=l.stock_id ORDER BY l.id DESC LIMIT 1000'), 'documents':a.rows(c,'SELECT d.id,d.resident_id,d.title,d.kind,d.filename,d.actor,d.created,r.name resident FROM documents d JOIN residents r ON r.id=d.resident_id WHERE d.deleted_at=\'\' ORDER BY d.id DESC LIMIT 500'), 'appointments':a.rows(c,'SELECT n.*,r.name resident FROM appointments n JOIN residents r ON r.id=n.resident_id ORDER BY n.scheduled DESC LIMIT 500'), 'document_configured':bool(os.getenv('CAREBRIDGE_DOCUMENT_KEY')), 'audit_chain':chain_verify(c) if user['role'] in ('admin','doctor') else None}
 def rid(c,b):
  i=a.integer(b,'resident_id',1,10**9); a.require(a.one(c,'SELECT id FROM residents WHERE id=?',(i,)),'Resident not found'); return i
 def stamp(b,k,allow_future=False):
@@ -83,6 +85,14 @@ def action(c,u,path,b):
   allowed('admin'); i=a.integer(b,'stock_id',1,10**9); r=a.one(c,'SELECT * FROM stock WHERE id=?',(i,)); a.require(r,'Stock not found'); expected=a.integer(b,'expected',0,100000); a.require(expected==r['quantity'],'Stock changed; refresh and recount'); q=a.integer(b,'count',0,100000); note=a.field(b,'note',500); a.require(b.get('verified') in (True,'on'),'Confirm physical count'); c.execute('UPDATE stock SET quantity=? WHERE id=?',(q,i)); c.execute('INSERT INTO stock_ledger(stock_id,at,actor,event,before_qty,after_qty,note) VALUES(?,?,?,?,?,?,?)',(i,a.now(),actor,'Physical count',expected,q,note)); msg='Physical count recorded'
  elif path=='/document':
   allowed('admin','doctor'); i=rid(c,b); filename=a.field(b,'filename',150); a.require(bool(re.fullmatch(r'[\w .()-]+\.(pdf|png|jpe?g)',filename,re.I)),'Use PDF, PNG or JPEG with a simple filename'); raw=base64.b64decode(a.field(b,'data',2_800_000),validate=True); a.require(0<len(raw)<=2_000_000,'Maximum document size is 2 MB'); a.require(raw.startswith((b'%PDF-',b'\x89PNG\r\n\x1a\n',b'\xff\xd8\xff')),'Unsupported document signature'); c.execute('INSERT INTO documents(resident_id,title,kind,filename,payload,sha256,actor,created) VALUES(?,?,?,?,?,?,?,?)',(i,a.field(b,'title',150),pick(b,'kind',('Prescription','Discharge summary','Other clinical document')),filename,doc_cipher().encrypt(raw),hashlib.sha256(raw).hexdigest(),actor,a.now())); msg='Encrypted document saved'
+ elif path=='/document_delete':
+  allowed('admin','doctor'); a.require(not a.ops.pilot(c),'Document deletion is only available in fictional demo workspaces')
+  i=a.integer(b,'id',1,10**9); a.require(b.get('confirmed') is True,'Confirm document deletion')
+  r=a.one(c,"SELECT id,resident_id FROM documents WHERE id=? AND deleted_at=''",(i,)); a.require(r,'Document already deleted or not found')
+  reason=a.field(b,'reason',500); a.require(isinstance(b.get('reason'),str),'Enter a reason')
+  # Retain an inert tombstone to avoid reusing document IDs; clear the active payload.
+  c.execute("UPDATE documents SET payload=?,deleted_at=? WHERE id=?",(b'',a.now(),i))
+  a.audit(c,actor,'Document deleted',f"Document #{i}; resident #{r['resident_id']}; reason: {reason}"); return {'message':'Document deleted'}
  elif path=='/appointment':
   i=rid(c,b); scheduled=stamp(b,'scheduled',True); c.execute('INSERT INTO appointments(resident_id,scheduled,provider,purpose,actor,created) VALUES(?,?,?,?,?,?)',(i,scheduled,a.field(b,'provider',150),a.field(b,'purpose',500),actor,a.now())); msg='Appointment recorded'
  elif path=='/appointment_close':
@@ -90,7 +100,7 @@ def action(c,u,path,b):
  else: return None
  a.audit(c,actor,msg,'Record '+str(i) if path!='/handover' else 'Shift '+shift); return {'message':msg}
 def download(c,user,id):
- a.require(user['role'] in ('admin','doctor'),'Document download not allowed'); r=a.one(c,'SELECT * FROM documents WHERE id=?',(id,)); a.require(r,'Document not found'); raw=doc_cipher().decrypt(r['payload']); a.require(hmac.compare_digest(hashlib.sha256(raw).hexdigest(),r['sha256']),'Document integrity check failed'); a.audit(c,user['username'],'Document downloaded',str(id)); return raw,r['filename']
+ a.require(user['role'] in ('admin','doctor','caregiver'),'Document download not allowed'); r=a.one(c,"SELECT * FROM documents WHERE id=? AND deleted_at=''",(id,)); a.require(r,'Document not found'); raw=doc_cipher().decrypt(r['payload']); a.require(hmac.compare_digest(hashlib.sha256(raw).hexdigest(),r['sha256']),'Document integrity check failed'); a.audit(c,user['username'],'Document downloaded',str(id)); return raw,r['filename']
 def qr(c,id):
  a.require(a.one(c,'SELECT id FROM residents WHERE id=?',(id,)),'Resident not found')
  try: import qrcode

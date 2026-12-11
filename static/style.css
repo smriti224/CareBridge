@@ -37,3 +37,6 @@ html[data-dark=on]{color-scheme:dark;--ink:#e2eeec;--muted:#a9c0bf;--teal:#90d8c
 
 /* Resident preferences: compact, readable and theme-aware. */
 .care-preferences{border:1px solid currentColor;border-color:var(--line,#9aa9a5);border-radius:12px;padding:14px;min-width:0}.care-preferences .cardhead{flex-wrap:wrap;gap:8px;margin-bottom:12px}.care-preferences h3{margin:0}.preference-details{display:grid;gap:10px;margin-bottom:12px}.preference-details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 0}.care-preferences small{overflow-wrap:anywhere}.residentcard .inline{flex-wrap:wrap;gap:8px}
+
+/* Compact navigation: keep all secondary tools accessible without displaying every link. */
+.nav-more{border-top:1px solid #ffffff25;padding:10px 0}.nav-more>summary{cursor:pointer;color:#d7ebe5;font-weight:600;padding:9px 10px;list-style-position:inside;border-radius:8px}.nav-more>summary:hover{background:#ffffff10}.nav-more>summary span{float:right;opacity:.75;font-size:12px}.nav-more[open]>.navlabel{margin-top:13px}.nav-more .nav{margin-bottom:5px}.compact-details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}.compact-details>summary{font-weight:600;color:var(--teal);cursor:pointer}.compact-details>div{margin-top:10px}.chat-docs{font-size:13px;align-items:center}.chat-docs input{flex:none}

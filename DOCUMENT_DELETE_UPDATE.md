@@ -1,0 +1,7 @@
+# CareBridge 9.7.1 — Demo document deletion
+
+For the 9.7 compact workspace only. Stop the server and back up your project and database. Extract the patch directly into the project folder containing app.py, replacing existing files. Restart using your usual launch command and original CAREBRIDGE_DOCUMENT_KEY. Hard-refresh the browser.
+
+As doctor or admin in the fictional demo workspace, open More tools > Clinical documents. Select Delete beside the file, enter a reason, confirm the checkbox and submit. The deleted document disappears from the register and download/PDF retrieval endpoints. The active encrypted payload is cleared; metadata remains as a tombstone to prevent ID reuse. The audit chain records actor, time, document ID and reason. A concurrently running document-based AI request is rejected if one of its source documents was deleted. Previously displayed answers, downloaded copies, database backups and database storage remnants are not erased by this operation. Do not treat this as secure erasure. No additional dependencies are needed; the schema migration happens on startup. Deletion remains unavailable in pilot mode pending a reviewed retention policy.
+
+Tests: targeted HTTP integration test passed (roles, confirmation, reason, download and retrieval exclusion, audit, no ID reuse, concurrent AI request, restart); mobile-size Chromium UI test passed using an HTTP test bridge (cancel and confirm deletion). Windows installation and physical phone testing not performed.

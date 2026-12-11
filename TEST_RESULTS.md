@@ -1,3 +1,9 @@
+# CareBridge 9.7 checks (11 Dec 2026)
+
+- Full automated backend suite: 82 tests passed (includes 5 new checks for synonym search/OCR, expiry-aware restock, unsupported numeric output fallback, mixed-language clinical filtering, real text PDF retrieval with resident/role scope and integrity checks). No failures.
+- Existing mobile AI browser test passed with a simulated Ollama endpoint. New desktop/mobile compact navigation smoke test passed, including access to hidden tools, PDF opt-in, scope reset, no overflow and no JavaScript errors. JavaScript syntax checks passed.
+- No real Gemma inference, Windows installer, physical phone, native notification or clinical validation performed. PDF parsing tested locally with pypdf; the optional setup script was not run on Windows.
+
 # CareBridge 7.0 scanner regression results
 
 43 automated tests passed (35 inherited + 8 new). Actual English OCR on two complementary and conflicting synthetic labels, Hindi OCR on synthetic Devanagari label, Unicode field parsing, quality warnings, malformed data, missing-language and busy rejection, and authenticated role permissions. Chromium harness used an actual local backend via a fetch bridge; sample upload, real OCR, multiple image selection, crop/rotation controls, reset of stale scan results and a 390px mobile viewport passed without JS errors. Physical phone capture, live permission, actual commercial labels, all non-Hindi regional OCR and Docker/Windows installation have not been validated. See CAMERA_GUIDE.md.
@@ -57,3 +63,10 @@ Full external drug downloads and live API requests, Windows, actual mobile insta
 - Two supplied real Haimol photos: possible HAIMOL 650 printed text (also partial IMOL 650), possible paracetamol ingredient, strength 650 mg, expiry March 2028; batch blank; no code decoded. OpenCV + Tesseract used, ~30 seconds.
 - Neural OCR adapter conflict and fallback tests used simulated responses; RapidOCR and ZXing not installed because package installation was unavailable. Live inference, ZXing decoding, Windows launcher and physical phone not verified.
 - JavaScript syntax checks passed.
+
+
+## 9.3 compact scanner review
+Passed `tests/browser_scan_review.py` in Chromium (390×844), using the real local backend and two fictional sample label photos with classic Tesseract OCR, plus a deliberately long simulated two-photo OCR result with conflicting batch and quality notes. Verified automatic focus and scroll, closed raw text, bounded transcript scrolling, visible conflict warnings, photo-edit invalidation, manual text extraction and no uncaught JavaScript errors. Node syntax checks passed for camera.js and app.js. Existing backend and dependencies unchanged; full backend suite not rerun for this UI-only update. Physical phone testing still needed.
+
+## 9.4 regression
+67 tests passed (unittest discover -s tests, 31.833 seconds). New HTTP tests cover caregiver editing and audit attribution, protected fields and family isolation, stale revisions, and non-destructive migration. Chromium mobile harness passed in simplified caregiver mode. Physical phone testing remains pending.

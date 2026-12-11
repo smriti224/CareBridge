@@ -63,13 +63,19 @@ def search(c,q,offset=0,source='All'):
  if len(q)>100: raise ValueError('Search is too long')
  if source!='All': where.append('source=?'); args.append(source)
  tokens=q.split()[:8]
- eligible=[t for t in tokens if re.fullmatch(r'[A-Za-z0-9]{3,}',t)]
+ # Only this verified spelling synonym is expanded; never equate brands or strengths.
+ # The trigram prefilter must not exclude the alternative spelling.
+ aliases={'paracetamol':'acetaminophen','acetaminophen':'paracetamol'}
+ eligible=[t for t in tokens if re.fullmatch(r'[A-Za-z0-9]{3,}',t) and t.casefold() not in aliases]
  if eligible and c.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='drug_fts_insert'").fetchone():
   where.append('id IN (SELECT rowid FROM drug_fts WHERE drug_fts MATCH ?)'); args.append(' AND '.join('"'+t+'"' for t in eligible))
- for tok in q.split()[:8]:
-  # LIKE escaping prevents wildcard-only input from altering the query semantics.
-  pat='%'+tok.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
-  where.append("(name LIKE ? ESCAPE '\\' OR ingredient LIKE ? ESCAPE '\\' OR brand LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\' OR strength LIKE ? ESCAPE '\\')"); args += [pat]*5
+ for tok in tokens:
+  alternatives=[tok]+([aliases[tok.casefold()]] if tok.casefold() in aliases else [])
+  terms=[]
+  for term in alternatives:
+   pat='%'+term.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+   terms.append("(name LIKE ? ESCAPE '\\' OR ingredient LIKE ? ESCAPE '\\' OR brand LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\' OR strength LIKE ? ESCAPE '\\')"); args += [pat]*5
+  where.append('('+' OR '.join(terms)+')')
  clause=' WHERE '+' AND '.join(where) if where else ''
  data=[dict(r) for r in c.execute('SELECT * FROM drug_catalog'+clause+' ORDER BY CASE WHEN name=? COLLATE NOCASE OR brand=? COLLATE NOCASE OR code=? THEN 0 WHEN ingredient=? COLLATE NOCASE THEN 1 ELSE 2 END, name COLLATE NOCASE, id LIMIT 31 OFFSET ?',(*args,q,q,q,q,offset))]
  return {'items':data[:30],'more':len(data)>30,'offset':offset}

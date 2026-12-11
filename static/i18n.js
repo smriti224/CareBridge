@@ -1,5 +1,6 @@
 /* Offline draft UI translations. Clinical text is not translated. */
 const INDIA_TRANSLATIONS={
+  "More tools": {"hi":"अन्य उपकरण","kn":"ಹೆಚ್ಚಿನ ಸಾಧನಗಳು","ta":"கூடுதல் கருவிகள்","te":"మరిన్ని సాధనాలు","mr":"अधिक साधने","bn":"আরও সরঞ্জাম","ml":"കൂടുതൽ ഉപകരണങ്ങൾ","gu":"વધુ સાધનો"},
   "Overview": {
     "hi": "अवलोकन",
     "kn": "ಅವಲೋಕನ",
